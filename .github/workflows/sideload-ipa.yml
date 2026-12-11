@@ -1,6 +1,8 @@
 name: Sideload IPA (iOS 15 fix, issue #366)
 
 on:
+  push:
+    branches: [ios15-sideload-ipa]
   workflow_dispatch:
     inputs:
       configuration:
@@ -48,7 +50,7 @@ jobs:
       - name: Archive (unsigned)
         run: |
           xcodebuild -workspace iosApp/iosApp.xcworkspace -scheme iosApp \
-            -configuration "${{ inputs.configuration }}" -sdk iphoneos -destination generic/platform=iOS \
+            -configuration "${{ inputs.configuration || 'Release' }}" -sdk iphoneos -destination generic/platform=iOS \
             -archivePath build/Pebble.xcarchive archive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
         env:
