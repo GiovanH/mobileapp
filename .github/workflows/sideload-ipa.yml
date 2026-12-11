@@ -37,6 +37,15 @@ jobs:
           ls -d /Applications/Xcode*
           X=/Applications/Xcode_26.2.app; [ -d "$X" ] || X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
           sudo xcode-select --switch "$X/Contents/Developer"; xcodebuild -version
+      - name: Gradle memory for Kotlin/Native release link (runner has 14 GB)
+        run: |
+          mkdir -p ~/.gradle
+          cat >> ~/.gradle/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx10g -XX:+UseParallelGC -Dfile.encoding=UTF-8
+          kotlin.daemon.jvmargs=-Xmx3g
+          org.gradle.parallel=false
+          EOF
+          sed -i '' 's/^ *//' ~/.gradle/gradle.properties; cat ~/.gradle/gradle.properties
       - name: Dummy Firebase configs
         run: |
           mv androidApp/src/google-services-dummy.json androidApp/src/google-services.json
