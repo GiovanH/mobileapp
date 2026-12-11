@@ -7,14 +7,14 @@ on:
     inputs:
       configuration:
         description: Xcode configuration
-        default: Release
+        default: Debug
         type: choice
-        options: [Release, Debug]
+        options: [Debug, Release]
 
 jobs:
   ipa:
     runs-on: macos-15-intel   # arm64 macOS runners repeatedly unavailable (capacity)
-    timeout-minutes: 150
+    timeout-minutes: 340
     steps:
       - uses: actions/setup-java@v6.3.0
         with:
@@ -41,7 +41,7 @@ jobs:
         run: |
           mkdir -p ~/.gradle
           cat >> ~/.gradle/gradle.properties <<'EOF'
-          org.gradle.jvmargs=-Xmx10g -XX:+UseParallelGC -Dfile.encoding=UTF-8
+          org.gradle.jvmargs=-Xmx8g -XX:+UseParallelGC -Dfile.encoding=UTF-8
           kotlin.daemon.jvmargs=-Xmx3g
           org.gradle.parallel=false
           EOF
@@ -62,7 +62,7 @@ jobs:
       - name: Archive (unsigned)
         run: |
           xcodebuild -workspace iosApp/iosApp.xcworkspace -scheme iosApp \
-            -configuration "${{ inputs.configuration || 'Release' }}" -sdk iphoneos -destination generic/platform=iOS \
+            -configuration "${{ inputs.configuration || 'Debug' }}" -sdk iphoneos -destination generic/platform=iOS \
             -archivePath build/Pebble.xcarchive archive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
         env:
