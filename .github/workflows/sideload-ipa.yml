@@ -45,7 +45,7 @@ jobs:
         run: sed -i '' 's|${PODS_ROOT}/FirebaseCrashlytics/upload-symbols|true|' iosApp/iosApp.xcodeproj/project.pbxproj
       - name: Generate podspec + pod install
         run: |
-          ./gradlew :composeApp:podspec
+          ./gradlew :composeApp:podspec :composeApp:generateDummyFramework
           cd iosApp && pod install
         env:
           GITHUB_ACTOR: ${{ github.actor }}
