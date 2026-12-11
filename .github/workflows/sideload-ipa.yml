@@ -1,0 +1,75 @@
+name: Sideload IPA (iOS 15 fix, issue #366)
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: Xcode configuration
+        default: Release
+        type: choice
+        options: [Release, Debug]
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 0   # version build phase runs `git describe --tags`
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ipa-deps-${{ runner.os }}-${{ hashFiles('gradle/**', 'gradlew*', 'gradle.properties', '*.gradle*') }}
+          restore-keys: ipa-deps-${{ runner.os }}-
+      - name: Select Xcode
+        run: sudo xcode-select --switch /Applications/Xcode_26.2.app/Contents/Developer
+      - name: Dummy Firebase configs
+        run: |
+          mv androidApp/src/google-services-dummy.json androidApp/src/google-services.json
+          cp iosApp/iosApp/GoogleService-Info-dummy.plist iosApp/iosApp/GoogleService-Info.plist
+      - name: Skip Crashlytics symbol upload (dummy plist)
+        run: sed -i '' 's|${PODS_ROOT}/FirebaseCrashlytics/upload-symbols|true|' iosApp/iosApp.xcodeproj/project.pbxproj
+      - name: Generate podspec + pod install
+        run: |
+          ./gradlew :composeApp:podspec
+          cd iosApp && pod install
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.READ_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Archive (unsigned)
+        run: |
+          xcodebuild -workspace iosApp/iosApp.xcworkspace -scheme iosApp \
+            -configuration "${{ inputs.configuration }}" -sdk iphoneos -destination generic/platform=iOS \
+            -archivePath build/Pebble.xcarchive archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.READ_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Verify no iOS 16+-only imports (issue #366)
+        run: |
+          set -e
+          APP=$(ls -d build/Pebble.xcarchive/Products/Applications/*.app)
+          for bin in "$APP"/Frameworks/*.framework/*  "$APP"/$(defaults read "$PWD/$APP/Info" CFBundleExecutable); do
+            [ -f "$bin" ] && file "$bin" | grep -q Mach-O || continue
+            if nm -u "$bin" | grep -E 'NEWLAPACK|_objc_(retain|release)_x[0-9]+|_objc_claimAutoreleasedReturnValue'; then
+              echo "::error::$bin imports symbols missing on iOS 15"; exit 1; fi
+          done
+          echo "OK: no NEWLAPACK / iOS16 objc entrypoints imported"
+      - name: Package IPA
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/Pebble.xcarchive/Products/Applications/*.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../Pebble-ios15-unsigned.ipa Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pebble-ios15-unsigned-ipa
+          path: build/Pebble-ios15-unsigned.ipa
